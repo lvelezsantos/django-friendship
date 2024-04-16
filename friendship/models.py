@@ -6,8 +6,8 @@ from django.core.cache import cache
 from django.core.exceptions import ValidationError
 
 from django.utils import timezone
-from django.utils.translation import ugettext_lazy as _
-from django.utils.encoding import python_2_unicode_compatible
+from django.utils.translation import gettext_lazy as _
+from six import python_2_unicode_compatible
 
 from friendship.exceptions import AlreadyExistsError, AlreadyFriendsError
 from friendship.signals import (
@@ -70,8 +70,12 @@ def bust_cache(type, user_pk):
 @python_2_unicode_compatible
 class FriendshipRequest(models.Model):
     """ Model to represent friendship requests """
-    from_user = models.ForeignKey(AUTH_USER_MODEL, related_name='friendship_requests_sent')
-    to_user = models.ForeignKey(AUTH_USER_MODEL, related_name='friendship_requests_received')
+    from_user = models.ForeignKey(AUTH_USER_MODEL,
+                                  related_name='friendship_requests_sent',
+                                  on_delete=models.CASCADE)
+    to_user = models.ForeignKey(AUTH_USER_MODEL,
+                                related_name='friendship_requests_received',
+                                on_delete=models.CASCADE)
 
     message = models.TextField(_('Message'), blank=True)
 
@@ -342,8 +346,13 @@ class FriendshipManager(models.Manager):
 @python_2_unicode_compatible
 class Friend(models.Model):
     """ Model to represent Friendships """
-    to_user = models.ForeignKey(AUTH_USER_MODEL, related_name='friends')
-    from_user = models.ForeignKey(AUTH_USER_MODEL, related_name='_unused_friend_relation')
+    to_user = models.ForeignKey(AUTH_USER_MODEL,
+                                related_name='friends',
+                                on_delete=models.CASCADE)
+    from_user = models.ForeignKey(AUTH_USER_MODEL,
+                                  related_name='_unused_friend_relation',
+                                  on_delete=models.CASCADE)
+
     created = models.DateTimeField(default=timezone.now)
 
     objects = FriendshipManager()
@@ -443,8 +452,13 @@ class FollowingManager(models.Manager):
 @python_2_unicode_compatible
 class Follow(models.Model):
     """ Model to represent Following relationships """
-    follower = models.ForeignKey(AUTH_USER_MODEL, related_name='following')
-    followee = models.ForeignKey(AUTH_USER_MODEL, related_name='followers')
+    follower = models.ForeignKey(AUTH_USER_MODEL,
+                                 related_name='following',
+                                 on_delete=models.CASCADE)
+    followee = models.ForeignKey(AUTH_USER_MODEL,
+                                 related_name='followers',
+                                 on_delete=models.CASCADE)
+
     created = models.DateTimeField(default=timezone.now)
 
     objects = FollowingManager()
