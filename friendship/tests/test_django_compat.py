@@ -4,7 +4,7 @@ from django.apps import apps
 from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.core.management import call_command
-from django.db import connection
+from django.db import connection, models
 from django.db.migrations.executor import MigrationExecutor
 from django.template import Context, Template
 from django.test import TestCase, TransactionTestCase
@@ -66,3 +66,73 @@ class InitialMigrationTests(TransactionTestCase):
         call_command('migrate', 'friendship', verbosity=0)
 
         self.assertIn(Follow._meta.db_table, connection.introspection.table_names())
+
+
+class ExistingTableSchemaTests(TransactionTestCase):
+    """La 0001 solo omite una tabla existente si tiene las columnas y los unique del modelo."""
+
+    def setUp(self):
+        bob = User.objects.create_user('bob')
+        amy = User.objects.create_user('amy')
+        FriendshipRequest.objects.create(from_user=bob, to_user=amy, message='hola')
+        self.table = FriendshipRequest._meta.db_table
+        self.rows = self.get_rows()
+        # Follow va antes en la migración: si la comprobación fuera tabla a tabla, se crearía.
+        with connection.schema_editor() as editor:
+            editor.delete_model(Follow)
+        MigrationExecutor(connection).recorder.record_unapplied('friendship', '0001_initial')
+        self.addCleanup(self.restore_tables)
+
+    def restore_tables(self):
+        with connection.schema_editor() as editor:
+            for model in (Follow, Friend, FriendshipRequest):
+                if model._meta.db_table in connection.introspection.table_names():
+                    editor.delete_model(model)
+        MigrationExecutor(connection).recorder.record_unapplied('friendship', '0001_initial')
+        call_command('migrate', 'friendship', verbosity=0)
+
+    def get_rows(self):
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT id, from_user_id, to_user_id, message, created FROM %s' % self.table)
+            return cursor.fetchall()
+
+    def remove_unique(self):
+        with connection.schema_editor() as editor:
+            editor.alter_unique_together(FriendshipRequest, {('from_user', 'to_user')}, set())
+
+    def is_applied(self):
+        return ('friendship', '0001_initial') in MigrationExecutor(connection).loader.applied_migrations
+
+    def assert_migrate_fails(self, message):
+        with self.assertRaisesMessage(RuntimeError, message):
+            call_command('migrate', 'friendship', verbosity=0)
+        self.assertFalse(self.is_applied())
+        self.assertNotIn(Follow._meta.db_table, connection.introspection.table_names())
+        self.assertEqual(self.get_rows(), self.rows)
+
+    def assert_migrate_works(self):
+        call_command('migrate', 'friendship', verbosity=0)
+        self.assertTrue(self.is_applied())
+        self.assertIn(Follow._meta.db_table, connection.introspection.table_names())
+        self.assertEqual(self.get_rows(), self.rows)
+
+    def test_missing_table_is_created_and_equal_one_is_kept(self):
+        self.assert_migrate_works()
+
+    def test_missing_column(self):
+        with connection.schema_editor() as editor:
+            editor.remove_field(FriendshipRequest, FriendshipRequest._meta.get_field('viewed'))
+        self.assert_migrate_fails('%s: falta columna viewed.' % self.table)
+
+    def test_missing_unique(self):
+        self.remove_unique()
+        self.assert_migrate_fails('%s: falta unique (from_user_id, to_user_id).' % self.table)
+
+    def test_unique_with_other_name_and_extra_column(self):
+        self.remove_unique()
+        extra = models.IntegerField(null=True)
+        extra.set_attributes_from_name('extra')
+        with connection.schema_editor() as editor:
+            editor.add_field(FriendshipRequest, extra)
+            editor.execute('CREATE UNIQUE INDEX otro_nombre ON %s (to_user_id, from_user_id)' % self.table)
+        self.assert_migrate_works()
