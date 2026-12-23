@@ -7,7 +7,6 @@ from django.core.exceptions import ValidationError
 
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
-from six import python_2_unicode_compatible
 
 from friendship.exceptions import AlreadyExistsError, AlreadyFriendsError
 from friendship.signals import (
@@ -67,7 +66,6 @@ def bust_cache(type, user_pk):
     cache.delete_many(keys)
 
 
-@python_2_unicode_compatible
 class FriendshipRequest(models.Model):
     """ Model to represent friendship requests """
     from_user = models.ForeignKey(AUTH_USER_MODEL,
@@ -310,7 +308,7 @@ class FriendshipManager(models.Manager):
             qs = Friend.objects.filter(
                 Q(to_user=to_user, from_user=from_user) |
                 Q(to_user=from_user, from_user=to_user)
-            ).distinct().all()
+            ).all()
 
             if qs:
                 friendship_removed.send(
@@ -343,7 +341,6 @@ class FriendshipManager(models.Manager):
                 return False
 
 
-@python_2_unicode_compatible
 class Friend(models.Model):
     """ Model to represent Friendships """
     to_user = models.ForeignKey(AUTH_USER_MODEL,
@@ -449,7 +446,6 @@ class FollowingManager(models.Manager):
                 return False
 
 
-@python_2_unicode_compatible
 class Follow(models.Model):
     """ Model to represent Following relationships """
     follower = models.ForeignKey(AUTH_USER_MODEL,
