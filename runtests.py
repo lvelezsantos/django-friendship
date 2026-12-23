@@ -1,62 +1,52 @@
 #!/usr/bin/env python
+"""
+Pruebas con el runner de Django sobre SQLite en memoria: python runtests.py
+DEFAULT_AUTO_FIELD se puede cambiar con la variable de entorno del mismo nombre.
+"""
+import os
 import sys
 
-from django.conf import global_settings, settings
-
-OUR_MIDDLEWARE = []
-OUR_MIDDLEWARE.extend(global_settings.MIDDLEWARE_CLASSES)
-OUR_MIDDLEWARE.extend([
-    'django.contrib.sessions.middleware.SessionMiddleware',
-    'django.contrib.auth.middleware.AuthenticationMiddleware',
-])
-
+import django
+from django.conf import settings
+from django.test.utils import get_runner
 
 settings.configure(
-    DATABASES={
-        'default': {'ENGINE': 'django.db.backends.sqlite3', 'NAME': ':memory;'}
-    },
+    SECRET_KEY='tests',
+    DATABASES={'default': {'ENGINE': 'django.db.backends.sqlite3', 'NAME': ':memory:'}},
     INSTALLED_APPS=[
         'django.contrib.auth',
-        'django.contrib.sessions',
         'django.contrib.contenttypes',
+        'django.contrib.sessions',
+        'django.contrib.messages',
+        'django.contrib.sites',
+        'django.contrib.admin',
         'friendship',
-        'friendship.tests',
     ],
+    MIDDLEWARE=[
+        'django.contrib.sessions.middleware.SessionMiddleware',
+        'django.middleware.common.CommonMiddleware',
+        'django.middleware.csrf.CsrfViewMiddleware',
+        'django.contrib.auth.middleware.AuthenticationMiddleware',
+        'django.contrib.messages.middleware.MessageMiddleware',
+    ],
+    TEMPLATES=[{
+        'BACKEND': 'django.template.backends.django.DjangoTemplates',
+        'APP_DIRS': True,
+        'OPTIONS': {'context_processors': [
+            'django.template.context_processors.request',
+            'django.contrib.auth.context_processors.auth',
+            'django.contrib.messages.context_processors.messages',
+        ]},
+    }],
     ROOT_URLCONF='friendship.urls',
-    MIDDLEWARE_CLASSES=OUR_MIDDLEWARE,
-    TEMPLATES=[
-        {
-            'BACKEND': 'django.template.backends.django.DjangoTemplates',
-            'DIRS': [
-            ],
-            'APP_DIRS': True,
-            'OPTIONS': {
-                'context_processors': [
-                    'django.contrib.auth.context_processors.auth',
-                    'django.template.context_processors.debug',
-                    'django.template.context_processors.i18n',
-                    'django.template.context_processors.media',
-                    'django.template.context_processors.static',
-                    'django.template.context_processors.tz',
-                    'django.contrib.messages.context_processors.messages',
-                ],
-            },
-        },
-    ]
+    STATIC_URL='/static/',
+    SITE_ID=1,
+    USE_TZ=False,
+    DEFAULT_AUTO_FIELD=os.environ.get('DEFAULT_AUTO_FIELD', 'django.db.models.AutoField'),
+    PASSWORD_HASHERS=['django.contrib.auth.hashers.MD5PasswordHasher'],
 )
 
-
-def runtests(*test_args):
-    import django.test.utils
-
-    if django.VERSION[0:2] >= (1, 7):
-        django.setup()
-
-    runner_class = django.test.utils.get_runner(settings)
-    test_runner = runner_class(verbosity=1, interactive=True, failfast=False)
-    failures = test_runner.run_tests(['friendship'])
-    sys.exit(failures)
-
-
 if __name__ == '__main__':
-    runtests()
+    django.setup()
+    runner = get_runner(settings)(verbosity=1)
+    sys.exit(bool(runner.run_tests(sys.argv[1:] or ['friendship'])))
